@@ -274,7 +274,7 @@
 			const el = opt.host || canvas;
 			let from = null;
 			el.addEventListener("pointerdown", e => { from = [e.clientX, e.clientY, this.yaw, this.pitch]; this.held = true; el.setPointerCapture(e.pointerId); if (opt.used) opt.used(); });
-			el.addEventListener("pointermove", e => { if (from) { this.yaw = from[2] + (e.clientX - from[0]) * .011; this.pitch = Math.max(-1.2, Math.min(1.5, from[3] + (e.clientY - from[1]) * .008)); this.fresh = true; } });
+			el.addEventListener("pointermove", e => { if (from) { this.yaw = from[2] + (e.clientX - from[0]) * .011; this.pitch = Math.max(-1.2, Math.min(1.5, from[3] + (this.level && e.pointerType === "touch" ? 0 : e.clientY - from[1]) * .008)); this.fresh = true; } });  // level: a finger turns it sideways only
 			for (const k of ["pointerup", "pointercancel"]) el.addEventListener(k, () => { from = null; this.held = false; });
 			el.addEventListener("keydown", e => { const d = { ArrowLeft: [-.2, 0], ArrowRight: [.2, 0], ArrowUp: [0, .12], ArrowDown: [0, -.12] }[e.key]; if (d) { e.preventDefault(); this.yaw += d[0]; this.pitch = Math.max(-1.2, Math.min(1.5, this.pitch + d[1])); this.fresh = true; } });
 			el.addEventListener("pointerenter", () => this.over = true);
@@ -420,7 +420,7 @@
 			});
 			for (const el of figures) once(el, () => {
 				const c = $("canvas", el), poses = $$("[data-pose]", el), shows = $$("[data-show]", el);
-				const v = new Figure(c, el.dataset.worn.split(","), { first: () => el.classList.add("live"), back: poses.length > 0, used: () => el.classList.add("used") });
+				const v = new Figure(c, el.dataset.worn.split(","), { first: () => el.classList.add("live"), back: poses.length > 0, level: true });
 				const pick = (all, f) => all.forEach(x => x.onclick = () => { all.forEach(y => y.setAttribute("aria-pressed", x === y)); f(x); go(); });
 				pick(shows, b => v.set(b.dataset.show.split(","), v.pose));
 				pick(poses, b => { v.set(v.items, b.dataset.pose); v.tilt = b.dataset.pose === "glide" ? .8 : .14; });  // a glider is seen from above
