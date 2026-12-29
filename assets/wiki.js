@@ -520,3 +520,313 @@ addEventListener("DOMContentLoaded", () => {
 		if (field.value) show();
 	});
 })();
+
+/* Accounts: the ones made in the game. Signing in, the password, the skin with its eyes, and comments under the pages. */
+(function () {
+	"use strict";
+	const { $ } = PR;
+	const WORDS = {
+		en: {
+			login: "Log in", account: "Account", name: "Player name", password: "Password", wrong: "Wrong name or password.", away: "The accounts do not answer right now. Try again in a moment.", out: "Log out", wait: "One moment…",
+			change: "Change password", now: "Current password", fresh: "New password", again: "The same again", short: "It needs at least 6 characters.", differ: "The two are not the same.", changed: "Password changed. The game asks for it once on each PC.",
+			skin: "Skin", pick: "Choose a file", drop: "or drop it here: a PNG of 64×64 or 64×32", bad: "That is no skin: it has to be a PNG of 64×64 or 64×32, no larger than 32 KB.", arms: "Arms", classic: "Classic, 4 wide", slim: "Slim, 3 wide",
+			face: "Eyes and mouth", left: "Left eye", right: "Right eye", mouth: "Mouth", lid: "Eyelid colour", size: "Eye size", outer: "They are on the outer layer", none: "This skin has no eyes or face", nomouth: "No mouth",
+			how: "Click the top left pixel of each eye on the face, as you see it here.", todo: "Still to place:", save: "Save skin", saved: "Saved. The game shows it within a minute.", remove: "Take it off", removed: "Taken off.", preview: "In the game",
+			comments: "Comments", first: "No comments yet.", write: "Write a comment", send: "Send", tosend: "Log in to comment", del: "Delete", sure: "Delete it?", muted: "This account may not comment.", many: "Ten comments an hour at most.", failed: "It could not be sent.",
+			make: "Accounts are made in the game: join the server once and choose a password. Name and password are the same here."
+		},
+		es: {
+			login: "Entrar", account: "Cuenta", name: "Nombre de jugador", password: "Contraseña", wrong: "Nombre o contraseña incorrectos.", away: "Las cuentas no responden ahora. Prueba en un momento.", out: "Salir", wait: "Un momento…",
+			change: "Cambiar contraseña", now: "Contraseña actual", fresh: "Contraseña nueva", again: "La misma otra vez", short: "Necesita al menos 6 caracteres.", differ: "No son iguales.", changed: "Contraseña cambiada. El juego la pide una vez en cada PC.",
+			skin: "Skin", pick: "Elegir archivo", drop: "o suéltalo aquí: un PNG de 64×64 o 64×32", bad: "Eso no es una skin: tiene que ser un PNG de 64×64 o 64×32, de 32 KB como máximo.", arms: "Brazos", classic: "Clásicos, 4 de ancho", slim: "Finos, 3 de ancho",
+			face: "Ojos y boca", left: "Ojo izquierdo", right: "Ojo derecho", mouth: "Boca", lid: "Color del párpado", size: "Tamaño del ojo", outer: "Están en la capa exterior", none: "Esta skin no tiene ojos ni cara", nomouth: "Sin boca",
+			how: "Haz clic en el píxel de arriba a la izquierda de cada ojo, tal como lo ves aquí.", todo: "Falta colocar:", save: "Guardar skin", saved: "Guardada. El juego la muestra en menos de un minuto.", remove: "Quitarla", removed: "Quitada.", preview: "En el juego",
+			comments: "Comentarios", first: "Aún no hay comentarios.", write: "Escribe un comentario", send: "Enviar", tosend: "Entra para comentar", del: "Borrar", sure: "¿Borrarlo?", muted: "Esta cuenta no puede comentar.", many: "Diez comentarios por hora como máximo.", failed: "No se pudo enviar.",
+			make: "Las cuentas se crean en el juego: entra una vez al servidor y elige una contraseña. El nombre y la contraseña son los mismos aquí."
+		}
+	};
+
+	/** An element with its attributes and children; text is always text, never markup. */
+	const el = (tag, has, ...kids) => {
+		const e = document.createElement(tag);
+		for (const [k, v] of Object.entries(has || {})) k.startsWith("on") ? e.addEventListener(k.slice(2), v) : k in e && k !== "list" ? e[k] = v : e.setAttribute(k, v);
+		e.append(...kids.filter(k => k !== null && k !== undefined));
+		return e;
+	};
+
+	addEventListener("DOMContentLoaded", () => {
+		const body = document.body, { base: url, key, lang, page } = body.dataset;
+		if (!url || !key) return;
+		const W = WORDS[lang] || WORDS.en, DOMAIN = "players.progression.invalid";
+
+		// ---- the database ------------------------------------------------------------------------------------------------
+		let me = null;
+		try { me = JSON.parse(localStorage.getItem("pr-account")); } catch (e) { /* private window */ }
+		const keep = s => { me = s; try { s ? localStorage.setItem("pr-account", JSON.stringify(s)) : localStorage.removeItem("pr-account"); } catch (e) { /* private window */ } };
+		const ask = async (method, path, send, more) => {
+			const head = Object.assign({ apikey: key }, more);
+			if (send && !(send instanceof Blob)) { head["Content-Type"] = "application/json"; send = JSON.stringify(send); }
+			let r;
+			try { r = await fetch(url + path, { method, headers: head, body: send }); } catch (e) { throw new Error("away"); }
+			const text = await r.text();
+			let said = null;
+			try { said = text ? JSON.parse(text) : null; } catch (e) { /* no answer worth reading */ }
+			if (!r.ok) throw Object.assign(new Error(r.status >= 500 || r.status === 429 ? "away" : (said && (said.error_code || said.message || said.msg)) || "refused"), { status: r.status });
+			return said;
+		};
+		const enter = async (name, password) => {
+			const s = await ask("POST", "/auth/v1/token?grant_type=password", { email: name.toLowerCase() + "@" + DOMAIN, password });
+			return { access: s.access_token, refresh: s.refresh_token, until: Date.now() + (s.expires_in - 60) * 1000, id: s.user.id, name: me && me.id === s.user.id ? me.name : name };
+		};
+		let fresh = null;
+		/** A pass that is still good; the session goes when the database no longer knows it. */
+		const pass = async () => {
+			if (!me) throw new Error("out");
+			if (Date.now() > me.until) {
+				fresh = fresh || ask("POST", "/auth/v1/token?grant_type=refresh_token", { refresh_token: me.refresh })
+					.then(s => keep(Object.assign({}, me, { access: s.access_token, refresh: s.refresh_token, until: Date.now() + (s.expires_in - 60) * 1000 })), e => { if (e.message !== "away") { keep(null); shown(); } throw e; })
+					.finally(() => fresh = null);
+				await fresh;
+			}
+			return { Authorization: "Bearer " + me.access };
+		};
+		const mine = async (method, path, send, more) => ask(method, path, send, Object.assign(await pass(), more));
+		const why = e => e.message === "away" ? W.away : W.failed;
+
+		// ---- heads ---------------------------------------------------------------------------------------------------------
+		const files = {};
+		const picture = src => files[src] || (files[src] = new Promise((ok, no) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = no; i.src = src; }));
+		const skinOf = (id, stamp) => `${url}/storage/v1/object/public/skins/${id}.png?${encodeURIComponent(stamp)}`;
+		/** A player's face; without a skin the first letter of the name. */
+		const head = (name, id, stamp) => {
+			const c = el("canvas", { width: 8, height: 8, className: "head" });
+			const g = c.getContext("2d");
+			let hue = 0;
+			for (const l of name) hue = (hue * 31 + l.charCodeAt(0)) % 360;
+			g.fillStyle = `hsl(${hue} 32% 42%)`; g.fillRect(0, 0, 8, 8);
+			g.fillStyle = "#fff"; g.fillRect(1, 4, 1, 1); g.fillRect(6, 4, 1, 1); g.fillStyle = "#222"; g.fillRect(2, 4, 1, 1); g.fillRect(5, 4, 1, 1);
+			if (stamp) picture(skinOf(id, stamp)).then(i => { g.clearRect(0, 0, 8, 8); g.drawImage(i, 8, 8, 8, 8, 0, 0, 8, 8); g.drawImage(i, 40, 8, 8, 8, 0, 0, 8, 8); }, () => { });
+			return c;
+		};
+
+		// ---- the button at the top -----------------------------------------------------------------------------------------
+		const button = $(".me"), shown = () => { if (button) button.replaceChildren(me ? el("span", {}, me.name) : el("span", {}, W.login)); };
+		shown();
+
+		/** A form of fields and a button; `done` gets the values and says what to tell, or throws it. */
+		const form = (fields, press, done) => {
+			const said = el("p", { className: "said", role: "status" }), go = el("button", { className: "press", type: "submit" }, press);
+			const boxes = fields.map(([label, type, auto]) => el("input", { type, autocomplete: auto, required: true, maxLength: type === "text" ? 16 : 72, spellcheck: false }));
+			const f = el("form", { className: "acc-f" }, ...fields.map(([label], i) => el("label", {}, el("span", {}, label), boxes[i])), go, said);
+			f.onsubmit = async e => {
+				e.preventDefault();
+				go.disabled = true; said.className = "said"; said.textContent = W.wait;
+				try { said.textContent = await done(boxes.map(b => b.value)) || ""; said.classList.add("good"); boxes.forEach(b => b.type === "password" && (b.value = "")); } catch (x) { said.textContent = x.say || why(x); said.classList.add("bad"); }
+				go.disabled = false;
+			};
+			return f;
+		};
+		const say = text => Object.assign(new Error("said"), { say: text });
+		const login = then => form([[W.name, "text", "username"], [W.password, "password", "current-password"]], W.login, async ([name, password]) => {
+			try { keep(await enter(name.trim(), password)); } catch (e) { throw e.message === "away" ? e : say(W.wrong); }
+			const own = await mine("GET", "/rest/v1/profiles?select=name&id=eq." + me.id);
+			if (own && own[0]) keep(Object.assign({}, me, { name: own[0].name }));
+			shown(); then();
+		});
+
+		// ---- the account's page --------------------------------------------------------------------------------------------
+		const room = $("#account");
+		const account = async () => {
+			if (!me) return room.replaceChildren(el("div", { className: "acc" }, el("h2", {}, W.login), login(account), el("p", { className: "fine" }, W.make)));
+			room.replaceChildren(el("p", { className: "fine" }, W.wait));
+			let own;
+			try { own = (await mine("GET", "/rest/v1/profiles?select=id,name,skin_model,skin_present,skin_updated_at,face&id=eq." + me.id))[0]; } catch (e) { if (!me) return account(); return room.replaceChildren(el("p", { className: "said bad" }, why(e))); }
+			const leave = el("button", { className: "press quiet", type: "button", onclick: () => { mine("POST", "/auth/v1/logout?scope=local").catch(() => { }); keep(null); shown(); account(); } }, W.out);
+			room.replaceChildren(
+				el("div", { className: "acc-who" }, head(own.name, own.id, own.skin_present && own.skin_updated_at), el("b", {}, own.name), leave),
+				el("h2", {}, W.skin), skin(own),
+				el("h2", {}, W.change), el("div", { className: "acc" }, form([[W.now, "password", "current-password"], [W.fresh, "password", "new-password"], [W.again, "password", "new-password"]], W.change, async ([was, next, twice]) => {
+					if (next.length < 6) throw say(W.short);
+					if (next !== twice) throw say(W.differ);
+					let s;
+					try { s = await enter(own.name, was); } catch (e) { throw e.message === "away" ? e : say(W.wrong); }
+					keep(Object.assign(s, { name: own.name }));
+					await mine("PUT", "/auth/v1/user", { password: next });
+					// the pass may have gone with the old password
+					keep(Object.assign(await enter(own.name, next), { name: own.name }));
+					return W.changed;
+				})));
+		};
+
+		// ---- the skin and its eyes ----------------------------------------------------------------------------------------
+		/** The older files are half as high: the left arm and leg are the right ones mirrored. */
+		const whole = image => {
+			const c = el("canvas", { width: 64, height: 64 }), g = c.getContext("2d", { willReadFrequently: true });
+			g.drawImage(image, 0, 0);
+			if (image.height === 32) {
+				for (const [from, to] of [[0, 16], [40, 32]]) {
+					for (const [x, y, w, h, at] of [[4, 16, 4, 4, 4], [8, 16, 4, 4, 8], [0, 20, 4, 12, 8], [4, 20, 4, 12, 4], [8, 20, 4, 12, 0], [12, 20, 4, 12, 12]]) {
+						g.save(); g.translate(to + at + w, y + 32); g.scale(-1, 1); g.drawImage(image, from + x, y, w, h, 0, 0, w, h); g.restore();
+					}
+				}
+			}
+			return c;
+		};
+		const skin = own => {
+			const face = { left: null, right: null, mouth: null, lid: null, w: 2, h: 1, outer: false, none: false, nomouth: false };
+			let art = null, tool = "left", slim = own.skin_model === "slim", dirty = false;
+			const big = el("canvas", { width: 256, height: 256, className: "face" }), body3 = el("canvas", { width: 160, height: 320, className: "doll" }), said = el("p", { className: "said", role: "status" });
+			const file = el("input", { type: "file", accept: "image/png", hidden: true }), save = el("button", { className: "press", type: "button" }, W.save), off = el("button", { className: "press quiet", type: "button", hidden: !own.skin_present }, W.remove);
+			const drop = el("div", { className: "drop" }, el("button", { className: "press", type: "button", onclick: () => file.click() }, W.pick), el("span", {}, W.drop), file);
+			const tools = {}, tick = (label, get, set) => { const i = el("input", { type: "checkbox" }); i.onchange = () => { set(i.checked); dirty = true; paint(); }; const l = el("label", { className: "tick" }, i, label); l.sync = () => i.checked = get(); return l; };
+			const pickers = el("div", { className: "picks" }, ...["left", "right", "mouth", "lid"].map(k => tools[k] = el("button", { type: "button", onclick: () => { tool = k; paint(); } }, el("i", { className: "m-" + k }), W[k])));
+			const choice = (label, all, get, set) => { const s = el("select", { onchange: () => { set(all[s.selectedIndex][0]); dirty = true; paint(); } }, ...all.map(([, t]) => el("option", {}, t))); const l = el("label", { className: "pick" }, el("span", {}, label), s); l.sync = () => s.selectedIndex = all.findIndex(([v]) => v === get()); return l; };
+			const sizes = [1, 2, 3].flatMap(w => [1, 2, 3].filter(h => w * h < 9).map(h => [w + "x" + h, w + "×" + h]));
+			const rows = [
+				choice(W.arms, [[false, W.classic], [true, W.slim]], () => slim, v => slim = v),
+				choice(W.size, sizes, () => face.w + "x" + face.h, v => [face.w, face.h] = v.split("x").map(Number)),
+				tick(W.outer, () => face.outer, v => face.outer = v), tick(W.nomouth, () => face.nomouth, v => face.nomouth = v), tick(W.none, () => face.none, v => face.none = v)
+			];
+			const todo = el("p", { className: "todo" }), work = el("div", { className: "skin", hidden: true },
+				el("div", { className: "skin-face" }, el("b", {}, W.face), big, pickers), el("div", { className: "skin-set" }, el("p", {}, W.how), ...rows, todo, el("div", { className: "row" }, save, off), said), el("div", { className: "skin-doll" }, el("b", {}, W.preview), body3));
+
+			const missing = () => face.none ? [] : ["left", "right", ...(face.nomouth ? [] : ["mouth"])].filter(k => !face[k]);
+			const dot = (g, x, y, w, h, colour) => { g.strokeStyle = "#000"; g.lineWidth = 5; g.strokeRect(x * 32 + 2.5, y * 32 + 2.5, w * 32 - 5, h * 32 - 5); g.strokeStyle = colour; g.lineWidth = 3; g.strokeRect(x * 32 + 2.5, y * 32 + 2.5, w * 32 - 5, h * 32 - 5); };
+			const COLOUR = { left: "#4cc3ff", right: "#ffcf3f", mouth: "#ff6f91", lid: "#7fe07a" };
+			const lid = () => face.lid || (face.left && [face.left[0], Math.max(8, face.left[1] - 1)]);
+			const paint = () => {
+				rows.forEach(r => r.sync());
+				Object.entries(tools).forEach(([k, b]) => { b.setAttribute("aria-pressed", k === tool); b.disabled = face.none || k === "mouth" && face.nomouth; b.classList.toggle("set", !!(k === "lid" ? lid() : face[k])); });
+				const left = missing();
+				todo.textContent = left.length ? W.todo + " " + left.map(k => W[k].toLowerCase()).join(", ") : "";
+				save.disabled = !art || !dirty || left.length > 0;
+				if (!art) return;
+				const g = big.getContext("2d");
+				g.imageSmoothingEnabled = false; g.clearRect(0, 0, 256, 256);
+				g.drawImage(art, 8, 8, 8, 8, 0, 0, 256, 256); g.drawImage(art, 40, 8, 8, 8, 0, 0, 256, 256);
+				g.strokeStyle = "rgb(0 0 0 / .25)"; g.lineWidth = 1;
+				for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(i * 32 + .5, 0); g.lineTo(i * 32 + .5, 256); g.moveTo(0, i * 32 + .5); g.lineTo(256, i * 32 + .5); g.stroke(); }
+				if (face.none) return;
+				if (face.left) dot(g, face.left[0] - 8, face.left[1] - 8, face.w, face.h, COLOUR.left);
+				if (face.right) dot(g, face.right[0] - 8, face.right[1] - 8, face.w, face.h, COLOUR.right);
+				if (face.mouth && !face.nomouth) dot(g, face.mouth[0] - 8, face.mouth[1] - 8, 2, 1, COLOUR.mouth);
+				if (lid()) { const [x, y] = lid(); g.fillStyle = "#000"; g.fillRect((x - 8) * 32 + 10, (y - 8) * 32 + 10, 12, 12); g.fillStyle = COLOUR.lid; g.fillRect((x - 8) * 32 + 12, (y - 8) * 32 + 12, 8, 8); }
+			};
+			big.onclick = e => {
+				if (!art || face.none) return;
+				const r = big.getBoundingClientRect(), wide = tool === "lid" ? 1 : tool === "mouth" ? 2 : face.w, high = tool === "left" || tool === "right" ? face.h : 1;
+				face[tool] = [8 + Math.max(0, Math.min(8 - wide, Math.floor((e.clientX - r.left) / r.width * 8))), 8 + Math.max(0, Math.min(8 - high, Math.floor((e.clientY - r.top) / r.height * 8)))];
+				dirty = true;
+				const next = missing()[0];
+				if (next && tool !== "lid") tool = next;
+				paint();
+			};
+
+			// the player from the front, eyes looking about and closing as they will in the game
+			const doll = () => {
+				if (!body3.isConnected) return;
+				requestAnimationFrame(doll);
+				if (!art || document.hidden) return;
+				const g = body3.getContext("2d"), t = performance.now(), a = slim ? 3 : 4, part = (x, y, w, h, at, up, grow) => g.drawImage(art, x, y, w, h, at * 10 - grow, up * 10 - grow, w * 10 + grow * 2, h * 10 + grow * 2);
+				g.imageSmoothingEnabled = false; g.clearRect(0, 0, 160, 320);
+				part(20, 20, 8, 12, 4, 8, 0); part(44, 20, a, 12, 4 - a, 8, 0); part(36, 52, a, 12, 12, 8, 0); part(4, 20, 4, 12, 4, 20, 0); part(20, 52, 4, 12, 8, 20, 0); part(8, 8, 8, 8, 4, 0, 0);
+				part(20, 36, 8, 12, 4, 8, 2); part(44, 36, a, 12, 4 - a, 8, 2); part(52, 52, a, 12, 12, 8, 2); part(4, 36, 4, 12, 4, 20, 2); part(4, 52, 4, 12, 8, 20, 2);
+				const eyes = () => {
+					if (face.none) return;
+					const from = face.outer ? 40 : 8, look = Math.floor(t / 1300) % 4, shut = t % 3400 < 170;
+					for (const k of ["left", "right"]) {
+						if (!face[k]) continue;
+						const [x, y] = face[k], sx = x - 8 + from, dx = (x - 8 + 4) * 10, dy = (y - 8) * 10;
+						if (shut && lid()) g.drawImage(art, lid()[0], lid()[1], 1, 1, dx, dy, face.w * 10, face.h * 10);
+						else if (face.w > 1 && (look === 1 || look === 3)) { g.save(); g.translate(dx + face.w * 10, dy); g.scale(-1, 1); g.drawImage(art, sx, y, face.w, face.h, 0, 0, face.w * 10, face.h * 10); g.restore(); }
+					}
+					if (face.mouth && !face.nomouth && t % 5200 < 700) { g.fillStyle = "#2a0f12"; g.fillRect((face.mouth[0] - 8 + 4) * 10, (face.mouth[1] - 8) * 10, 20, 10); }
+				};
+				if (!face.outer) eyes();
+				part(40, 8, 8, 8, 4, 0, 2);
+				if (face.outer) eyes();
+			};
+
+			const take = async f => {
+				said.textContent = ""; said.className = "said";
+				const no = () => { said.textContent = W.bad; said.classList.add("bad"); drop.append(said); };
+				if (!f || f.size > 200000) return no();
+				let i;
+				try { i = await createImageBitmap(f); } catch (e) { return no(); }
+				if (i.width !== 64 || i.height !== 64 && i.height !== 32) return no();
+				art = whole(i);
+				// a slim arm leaves its fourth column empty
+				slim = i.height === 64 && art.getContext("2d").getImageData(54, 20, 2, 12).data.every((v, k) => k % 4 !== 3 || v === 0);
+				Object.assign(face, { left: null, right: null, mouth: null, lid: null, outer: false, none: false, nomouth: false });
+				tool = "left"; dirty = true; open();
+			};
+			const open = () => { work.hidden = false; $(".skin-set", work).append(said); paint(); doll(); };
+			file.onchange = () => { take(file.files[0]); file.value = ""; };
+			drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+			drop.ondragleave = () => drop.classList.remove("over");
+			drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); take(e.dataTransfer.files[0]); };
+			const tell = async (f, text) => { said.className = "said"; said.textContent = W.wait; try { await f(); said.textContent = text; said.classList.add("good"); } catch (e) { said.textContent = why(e); said.classList.add("bad"); } paint(); };
+			save.onclick = () => {
+				save.disabled = true;
+				tell(async () => {
+					const png = await new Promise(ok => art.toBlob(ok, "image/png"));
+					const f = face.none ? { none: true } : { left: face.left, right: face.right, w: face.w, h: face.h, lid: lid(), outer: face.outer };
+					if (!face.none && !face.nomouth) Object.assign(f, { mouth: [...face.mouth, face.mouth[0] + 1, face.mouth[1]], mouth_outer: face.outer });
+					await mine("POST", "/storage/v1/object/skins/" + me.id + ".png", png, { "x-upsert": "true", "Content-Type": "image/png", "cache-control": "max-age=60" });
+					await mine("POST", "/rest/v1/rpc/skin_saved", { p_model: slim ? "slim" : "classic", p_face: f });
+					dirty = false; off.hidden = false;
+				}, W.saved);
+			};
+			off.onclick = () => tell(async () => { await mine("POST", "/rest/v1/rpc/skin_removed", {}); await mine("DELETE", "/storage/v1/object/skins/" + me.id + ".png"); off.hidden = work.hidden = true; drop.after(said); }, W.removed);
+			if (own.skin_present) picture(skinOf(own.id, own.skin_updated_at)).then(i => {
+				art = whole(i);
+				const f = own.face || {};
+				Object.assign(face, { left: f.left || null, right: f.right || null, mouth: f.mouth ? f.mouth.slice(0, 2) : null, lid: f.lid || null, w: f.w || 2, h: f.h || 1, outer: !!f.outer, none: !!f.none, nomouth: !f.none && !f.mouth });
+				open();
+			}, () => { });
+			return el("div", {}, drop, work);
+		};
+		if (room) account();
+
+		// ---- comments -----------------------------------------------------------------------------------------------------
+		const talk = $("#comments");
+		if (talk) {
+			const list = el("div", { className: "talk-l" }), foot = el("div", {}), date = new Intl.DateTimeFormat(lang, { dateStyle: "medium" });
+			let admin = false;
+			const read = async () => {
+				let all;
+				try { all = await ask("POST", "/rest/v1/rpc/page_comments", { p_page: page }); } catch (e) { list.replaceChildren(el("p", { className: "fine" }, W.away)); return; }
+				if (me && !admin) admin = await mine("GET", "/rest/v1/admins?select=id").then(a => a.length > 0, () => false);
+				list.replaceChildren(...all.length ? all.map(c => {
+					const gone = me && (me.id === c.author || admin) ? el("button", { type: "button", className: "gone" }, W.del) : null;
+					if (gone) gone.onclick = () => {
+						if (gone.textContent === W.del) { gone.textContent = W.sure; setTimeout(() => gone.textContent = W.del, 4000); return; }
+						mine("DELETE", "/rest/v1/comments?id=eq." + c.id).then(read, () => gone.textContent = W.del);
+					};
+					return el("div", { className: "said-by" }, head(c.name, c.author, c.skin), el("div", {}, el("p", { className: "by" }, el("b", {}, c.name), el("time", { dateTime: c.created_at }, date.format(new Date(c.created_at))), gone), el("p", { className: "txt" }, c.body)));
+				}) : [el("p", { className: "fine" }, W.first)]);
+			};
+			const box = () => {
+				if (!me) return foot.replaceChildren(el("p", {}, el("a", { href: "account.html" }, W.tosend)));
+				const text = el("textarea", { maxLength: 1000, rows: 3, placeholder: W.write, required: true }), go = el("button", { className: "press", type: "submit" }, W.send), said = el("span", { className: "said", role: "status" });
+				text.setAttribute("aria-label", W.write);
+				const f = el("form", {}, text, el("div", { className: "row" }, go, said));
+				f.onsubmit = async e => {
+					e.preventDefault();
+					if (!text.value.trim()) return;
+					go.disabled = true; said.textContent = ""; said.className = "said";
+					try { await mine("POST", "/rest/v1/comments", { page, body: text.value.trim() }, { Prefer: "return=minimal" }); text.value = ""; await read(); } catch (x) {
+						if (!me) return box();
+						said.textContent = x.message === "muted" ? W.muted : x.message === "too many" ? W.many : why(x); said.classList.add("bad");
+					}
+					go.disabled = false;
+				};
+				foot.replaceChildren(f);
+			};
+			talk.append(el("h2", {}, W.comments), foot, list);
+			box();
+			let asked = false;
+			PR.watch(talk, seen => { if (seen && !asked) { asked = true; read(); } });
+		}
+	});
+})();
