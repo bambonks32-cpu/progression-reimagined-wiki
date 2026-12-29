@@ -31,6 +31,7 @@
 		const burger = $(".burger"), menu = on => { body.classList.toggle("menu-open", on); burger.setAttribute("aria-expanded", on); };
 		burger.onclick = e => { e.stopPropagation(); menu(!body.classList.contains("menu-open")); };
 		$("main").addEventListener("click", () => menu(false));
+		$$(".side .toc a").forEach(a => a.addEventListener("click", () => menu(false)));
 		const now = $(".side [aria-current]");
 		if (now) { const s = $(".side"); s.scrollTop = now.offsetTop - s.clientHeight / 2; }
 
@@ -43,7 +44,7 @@
 				beat++;
 				for (const all of turning) all.forEach((e, k) => e.classList.toggle("on", k === beat % all.length));
 			}, 1500);
-			$$(".mcui").forEach(m => { m.onmouseenter = () => held = true; m.onmouseleave = () => held = false; });
+			$$(".rt tr, .worn").forEach(m => { m.onmouseenter = () => held = true; m.onmouseleave = () => held = false; });
 		}
 
 		// the game's tooltip
@@ -85,6 +86,13 @@
 
 		// ids are copied with a click
 		$$(".cp").forEach(c => c.onclick = () => navigator.clipboard && navigator.clipboard.writeText(c.textContent).then(() => { const was = c.textContent; c.textContent = lang === "es" ? "Copiado" : "Copied"; setTimeout(() => c.textContent = was, 900); }, () => { }));
+
+		// a film or a frame of blocks, as wide as the text and small again
+		$$(".grow").forEach(b => b.onclick = () => {
+			const el = b.closest(".tabbed.right") || b.closest(".right"), on = el.classList.toggle("big");
+			$$(".grow", el).forEach(x => x.setAttribute("aria-pressed", on));
+			if (el.getBoundingClientRect().top < 70) el.scrollIntoView();
+		});
 
 		// screenshots, large
 		$$(".zoom").forEach(a => a.onclick = e => {
@@ -197,7 +205,7 @@
 		return true;
 	}
 
-	const ready = () => PR.load("models.js").then(() => {
+	const ready = () => PR.load(document.body.dataset.models || "models.js").then(() => {
 		if (sheet) return sheet;
 		M = window.PR_MODELS;
 		return sheet = new Promise(ok => {
@@ -476,3 +484,39 @@ addEventListener("DOMContentLoaded", () => {
 		mark(); look();
 	}
 });
+
+/* The entries (machinery/entries.py): their menu, one file for all of them, and the index's filter. */
+(function () {
+	"use strict";
+	const { $, $$ } = PR;
+	const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+	addEventListener("DOMContentLoaded", () => {
+		const side = $("#side");
+		if (side && !side.children.length) PR.load("side-" + document.body.dataset.lang + ".js").then(() => { side.innerHTML = PR_SIDE; });
+
+		const field = $(".ai-f input");
+		if (!field) return;
+		const parts = $$("section.ai").map(s => ({ s, grids: $$(".ai-g", s).map(g => ({ g, h: g.previousElementSibling, all: [...g.children].map(a => [a, plain(a.textContent + " " + a.dataset.k)]) })) }));
+		const none = $(".ai-n");
+		const show = () => {
+			const words = plain(field.value.trim()).split(/\s+/).filter(Boolean);
+			let any = false;
+			for (const p of parts) {
+				let here = false;
+				for (const { g, h, all } of p.grids) {
+					let n = 0;
+					for (const [a, t] of all) if (!(a.hidden = !words.every(w => t.includes(w)))) n++;
+					g.hidden = h.hidden = !n;
+					here = here || n > 0;
+				}
+				p.s.hidden = !here;
+				any = any || here;
+			}
+			none.hidden = any;
+		};
+		field.addEventListener("input", show);
+		field.addEventListener("keydown", e => { if (e.key === "Escape") { field.value = ""; show(); } });
+		if (field.value) show();
+	});
+})();
