@@ -527,22 +527,26 @@ addEventListener("DOMContentLoaded", () => {
 	const { $ } = PR;
 	const WORDS = {
 		en: {
-			login: "Log in", account: "Account", name: "Player name", password: "Password", wrong: "Wrong name or password.", away: "The accounts do not answer right now. Try again in a moment.", out: "Log out", wait: "One moment…",
+			login: "Log in", account: "Account", name: "Player name", password: "Password", wrong: "Wrong name or password. Both are the ones you use in the game.", away: "The accounts do not answer right now. Try again in a moment.", out: "Log out", wait: "One moment…",
 			change: "Change password", now: "Current password", fresh: "New password", again: "The same again", short: "It needs at least 6 characters.", differ: "The two are not the same.", changed: "Password changed. The game asks for it once on each PC.",
 			skin: "Skin", pick: "Choose a file", drop: "or drop it here: a PNG of 64×64 or 64×32", bad: "That is no skin: it has to be a PNG of 64×64 or 64×32, no larger than 32 KB.", arms: "Arms", classic: "Classic, 4 wide", slim: "Slim, 3 wide",
 			face: "Eyes and mouth", left: "Left eye", right: "Right eye", mouth: "Mouth", lid: "Eyelid colour", size: "Eye size", outer: "They are on the outer layer", none: "This skin has no eyes or face", nomouth: "No mouth",
 			how: "Click the top left pixel of each eye on the face, as you see it here.", todo: "Still to place:", save: "Save skin", saved: "Saved. The game shows it within a minute.", remove: "Take it off", removed: "Taken off.", preview: "In the game",
 			comments: "Comments", first: "No comments yet.", write: "Write a comment", send: "Send", tosend: "Log in to comment", del: "Delete", sure: "Delete it?", muted: "This account may not comment.", many: "Ten comments an hour at most.", failed: "It could not be sent.",
-			make: "Accounts are made in the game: join the server once and choose a password. Name and password are the same here."
+			intro: "Use the name and password you have in the game.", likegame: "as in the game", see: "Show", hide: "Hide", close: "Close", mail: "Write your player name, not an e-mail address.",
+			newq: "First time here?", newa: "Accounts are made in the game, not here. Join the server once and choose a password; then come back and log in with it.",
+			lostq: "Forgot your password?", losta: "Ask whoever runs the server for a code. In the game, press Forgot it on the login screen and type the code."
 		},
 		es: {
-			login: "Entrar", account: "Cuenta", name: "Nombre de jugador", password: "Contraseña", wrong: "Nombre o contraseña incorrectos.", away: "Las cuentas no responden ahora. Prueba en un momento.", out: "Salir", wait: "Un momento…",
+			login: "Entrar", account: "Cuenta", name: "Nombre de jugador", password: "Contraseña", wrong: "Nombre o contraseña incorrectos. Son los mismos que usas en el juego.", away: "Las cuentas no responden ahora. Prueba en un momento.", out: "Salir", wait: "Un momento…",
 			change: "Cambiar contraseña", now: "Contraseña actual", fresh: "Contraseña nueva", again: "La misma otra vez", short: "Necesita al menos 6 caracteres.", differ: "No son iguales.", changed: "Contraseña cambiada. El juego la pide una vez en cada PC.",
 			skin: "Skin", pick: "Elegir archivo", drop: "o suéltalo aquí: un PNG de 64×64 o 64×32", bad: "Eso no es una skin: tiene que ser un PNG de 64×64 o 64×32, de 32 KB como máximo.", arms: "Brazos", classic: "Clásicos, 4 de ancho", slim: "Finos, 3 de ancho",
 			face: "Ojos y boca", left: "Ojo izquierdo", right: "Ojo derecho", mouth: "Boca", lid: "Color del párpado", size: "Tamaño del ojo", outer: "Están en la capa exterior", none: "Esta skin no tiene ojos ni cara", nomouth: "Sin boca",
 			how: "Haz clic en el píxel de arriba a la izquierda de cada ojo, tal como lo ves aquí.", todo: "Falta colocar:", save: "Guardar skin", saved: "Guardada. El juego la muestra en menos de un minuto.", remove: "Quitarla", removed: "Quitada.", preview: "En el juego",
 			comments: "Comentarios", first: "Aún no hay comentarios.", write: "Escribe un comentario", send: "Enviar", tosend: "Entra para comentar", del: "Borrar", sure: "¿Borrarlo?", muted: "Esta cuenta no puede comentar.", many: "Diez comentarios por hora como máximo.", failed: "No se pudo enviar.",
-			make: "Las cuentas se crean en el juego: entra una vez al servidor y elige una contraseña. El nombre y la contraseña son los mismos aquí."
+			intro: "Usa el nombre y la contraseña que tienes en el juego.", likegame: "como en el juego", see: "Ver", hide: "Ocultar", close: "Cerrar", mail: "Escribe tu nombre de jugador, no un correo.",
+			newq: "¿Es tu primera vez?", newa: "Las cuentas se crean en el juego, no aquí. Entra una vez al servidor y elige una contraseña; luego vuelve y entra con ella.",
+			lostq: "¿Olvidaste la contraseña?", losta: "Pide un código a quien lleva el servidor. En el juego, pulsa La olvidé en la pantalla de entrada y escribe el código."
 		}
 	};
 
@@ -610,42 +614,57 @@ addEventListener("DOMContentLoaded", () => {
 		};
 
 		// ---- the button at the top -----------------------------------------------------------------------------------------
-		const button = $(".me"), shown = () => { if (button) button.replaceChildren(me ? el("span", {}, me.name) : el("span", {}, W.login)); };
+		const button = $(".me"), shown = () => { if (!button) return; button.classList.toggle("out", !me); button.replaceChildren(...me ? [head(me.name, me.id, me.skin), el("span", {}, me.name)] : [el("span", {}, W.login)]); };
 		shown();
 
 		/** A form of fields and a button; `done` gets the values and says what to tell, or throws it. */
 		const form = (fields, press, done) => {
 			const said = el("p", { className: "said", role: "status" }), go = el("button", { className: "press", type: "submit" }, press);
-			const boxes = fields.map(([label, type, auto]) => el("input", { type, autocomplete: auto, required: true, maxLength: type === "text" ? 16 : 72, spellcheck: false }));
-			const f = el("form", { className: "acc-f" }, ...fields.map(([label], i) => el("label", {}, el("span", {}, label), boxes[i])), go, said);
+			const boxes = fields.map(([label, type, auto]) => el("input", { type, autocomplete: auto, required: true, maxLength: type === "text" ? 64 : 72, spellcheck: false, autocapitalize: "none", placeholder: type === "text" ? W.likegame : "" }));
+			// a password can be looked at while it is typed
+			const eye = box => { const b = el("button", { className: "see", type: "button" }, W.see); b.onclick = () => { const open = box.type === "password"; box.type = open ? "text" : "password"; b.textContent = open ? W.hide : W.see; box.focus(); }; return b; };
+			const f = el("form", { className: "acc-f" }, ...fields.map(([label, type], i) => el("label", {}, el("span", {}, label), type === "password" ? el("div", { className: "secret" }, boxes[i], eye(boxes[i])) : boxes[i])), go, said);
 			f.onsubmit = async e => {
 				e.preventDefault();
 				go.disabled = true; said.className = "said"; said.textContent = W.wait;
-				try { said.textContent = await done(boxes.map(b => b.value)) || ""; said.classList.add("good"); boxes.forEach(b => b.type === "password" && (b.value = "")); } catch (x) { said.textContent = x.say || why(x); said.classList.add("bad"); }
+				try { said.textContent = await done(boxes.map(b => b.value)) || ""; said.classList.add("good"); boxes.forEach((b, i) => fields[i][1] === "password" && (b.value = "")); } catch (x) { said.textContent = x.say || why(x); said.classList.add("bad"); }
 				go.disabled = false;
 			};
 			return f;
 		};
 		const say = text => Object.assign(new Error("said"), { say: text });
-		const login = then => form([[W.name, "text", "username"], [W.password, "password", "current-password"]], W.login, async ([name, password]) => {
+		const enterForm = then => form([[W.name, "text", "username"], [W.password, "password", "current-password"]], W.login, async ([name, password]) => {
+			if (name.includes("@")) throw say(W.mail);
 			try { keep(await enter(name.trim(), password)); } catch (e) { throw e.message === "away" ? e : say(W.wrong); }
-			const own = await mine("GET", "/rest/v1/profiles?select=name&id=eq." + me.id);
-			if (own && own[0]) keep(Object.assign({}, me, { name: own[0].name }));
+			const own = await mine("GET", "/rest/v1/profiles?select=name,skin_present,skin_updated_at&id=eq." + me.id);
+			if (own && own[0]) keep(Object.assign({}, me, { name: own[0].name, skin: own[0].skin_present && own[0].skin_updated_at }));
 			shown(); then();
 		});
+		/** Name and password, and below them the two things that whoever cannot get in asks. */
+		const login = then => el("div", { className: "acc" }, el("p", {}, W.intro), enterForm(then), ...[[W.newq, W.newa], [W.lostq, W.losta]].map(([q, a]) => el("details", { className: "ask" }, el("summary", {}, q), el("p", {}, a))));
+		/** The same in a window over the page, so that one stays where one is. */
+		const door = then => {
+			const box = el("dialog", { className: "door" }), shut = el("button", { className: "ib2", type: "button", onclick: () => box.close() }, "×");
+			shut.setAttribute("aria-label", W.close);
+			box.append(el("div", { className: "door-t" }, el("b", {}, W.login), shut), login(() => { box.close(); then(); }));
+			box.onclick = e => { if (e.target === box) box.close(); };
+			box.onclose = () => box.remove();
+			body.append(box); box.showModal(); $("input", box).focus();
+		};
 
 		// ---- the account's page --------------------------------------------------------------------------------------------
-		const room = $("#account");
+		const room = $("#account"), entered = [];
 		const account = async () => {
-			if (!me) return room.replaceChildren(el("div", { className: "acc" }, el("h2", {}, W.login), login(account), el("p", { className: "fine" }, W.make)));
+			if (!me) return room.replaceChildren(el("div", { className: "acc-in" }, el("h2", {}, W.login), login(account)));
 			room.replaceChildren(el("p", { className: "fine" }, W.wait));
 			let own;
 			try { own = (await mine("GET", "/rest/v1/profiles?select=id,name,skin_model,skin_present,skin_updated_at,face&id=eq." + me.id))[0]; } catch (e) { if (!me) return account(); return room.replaceChildren(el("p", { className: "said bad" }, why(e))); }
+			keep(Object.assign({}, me, { name: own.name, skin: own.skin_present && own.skin_updated_at })); shown();
 			const leave = el("button", { className: "press quiet", type: "button", onclick: () => { mine("POST", "/auth/v1/logout?scope=local").catch(() => { }); keep(null); shown(); account(); } }, W.out);
 			room.replaceChildren(
 				el("div", { className: "acc-who" }, head(own.name, own.id, own.skin_present && own.skin_updated_at), el("b", {}, own.name), leave),
 				el("h2", {}, W.skin), skin(own),
-				el("h2", {}, W.change), el("div", { className: "acc" }, form([[W.now, "password", "current-password"], [W.fresh, "password", "new-password"], [W.again, "password", "new-password"]], W.change, async ([was, next, twice]) => {
+				el("details", { className: "ask big" }, el("summary", {}, W.change), el("div", { className: "acc" }, form([[W.now, "password", "current-password"], [W.fresh, "password", "new-password"], [W.again, "password", "new-password"]], W.change, async ([was, next, twice]) => {
 					if (next.length < 6) throw say(W.short);
 					if (next !== twice) throw say(W.differ);
 					let s;
@@ -655,7 +674,7 @@ addEventListener("DOMContentLoaded", () => {
 					// the pass may have gone with the old password
 					keep(Object.assign(await enter(own.name, next), { name: own.name }));
 					return W.changed;
-				})));
+				}))));
 		};
 
 		// ---- the skin and its eyes ----------------------------------------------------------------------------------------
@@ -787,6 +806,11 @@ addEventListener("DOMContentLoaded", () => {
 			return el("div", {}, drop, work);
 		};
 		if (room) account();
+		if (button) button.addEventListener("click", e => {
+			if (me || e.ctrlKey || e.metaKey || e.shiftKey) return;
+			e.preventDefault();
+			if (room) { room.scrollIntoView({ block: "center" }); const first = $("input", room); if (first) first.focus(); } else door(() => entered.forEach(f => f()));
+		});
 
 		// ---- comments -----------------------------------------------------------------------------------------------------
 		const talk = $("#comments");
@@ -807,7 +831,7 @@ addEventListener("DOMContentLoaded", () => {
 				}) : [el("p", { className: "fine" }, W.first)]);
 			};
 			const box = () => {
-				if (!me) return foot.replaceChildren(el("p", {}, el("a", { href: "account.html" }, W.tosend)));
+				if (!me) return foot.replaceChildren(el("p", {}, el("button", { className: "press", type: "button", onclick: () => door(() => entered.forEach(f => f())) }, W.tosend)));
 				const text = el("textarea", { maxLength: 1000, rows: 3, placeholder: W.write, required: true }), go = el("button", { className: "press", type: "submit" }, W.send), said = el("span", { className: "said", role: "status" });
 				text.setAttribute("aria-label", W.write);
 				const f = el("form", {}, text, el("div", { className: "row" }, go, said));
@@ -825,6 +849,7 @@ addEventListener("DOMContentLoaded", () => {
 			};
 			talk.append(el("h2", {}, W.comments), foot, list);
 			box();
+			entered.push(box, () => asked && read());
 			let asked = false;
 			PR.watch(talk, seen => { if (seen && !asked) { asked = true; read(); } });
 		}
