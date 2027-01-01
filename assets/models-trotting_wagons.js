@@ -1,0 +1,1 @@
+window.PR_MODELS={"w":512,"h":1,"anims":[],"blocks":{},"structures":{},"worn":null,"atlas":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAABCAMAAACfZeZEAAAAA1BMVEUAAACnej3aAAAAAXRSTlMAQObYZgAAAA5JREFUeNpjYBgFIxoAAAIBAAHczEJ+AAAAAElFTkSuQmCC"};

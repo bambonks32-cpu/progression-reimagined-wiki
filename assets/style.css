@@ -591,6 +591,7 @@ article tr:target, .tl span:target { outline: 2px solid var(--glow); outline-off
 .ib-betterpalegarden { background-image: url(blocks-betterpalegarden.png); }
 .ib-camerapture { background-image: url(blocks-camerapture.png); }
 .ib-cubism { background-image: url(blocks-cubism.png); }
+.ib-cuffed { background-image: url(blocks-cuffed.png); }
 .ib-enderscape { background-image: url(blocks-enderscape.png); }
 .ib-eternal_starlight { background-image: url(blocks-eternal_starlight.png); }
 .ib-friendsandfoes { background-image: url(blocks-friendsandfoes.png); }
@@ -600,6 +601,8 @@ article tr:target, .tl span:target { outline: 2px solid var(--glow); outline-off
 .ib-raidsenhanced { background-image: url(blocks-raidsenhanced.png); }
 .ib-sofa4j { background-image: url(blocks-sofa4j.png); }
 .ib-subterrous { background-image: url(blocks-subterrous.png); }
+.ib-table_top_craft { background-image: url(blocks-table_top_craft.png); }
 .ib-trailiertales { background-image: url(blocks-trailiertales.png); }
+.ib-trotting_wagons { background-image: url(blocks-trotting_wagons.png); }
 .ib-variantsandventures { background-image: url(blocks-variantsandventures.png); }
 .ib-wet-sand { background-image: url(blocks-wet-sand.png); }
