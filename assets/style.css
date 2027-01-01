@@ -595,6 +595,7 @@ article tr:target, .tl span:target { outline: 2px solid var(--glow); outline-off
 .ib-enderscape { background-image: url(blocks-enderscape.png); }
 .ib-eternal_starlight { background-image: url(blocks-eternal_starlight.png); }
 .ib-friendsandfoes { background-image: url(blocks-friendsandfoes.png); }
+.ib-hedges_bestiary { background-image: url(blocks-hedges_bestiary.png); }
 .ib-hybrid_aquatic { background-image: url(blocks-hybrid_aquatic.png); }
 .ib-illagerinvasion { background-image: url(blocks-illagerinvasion.png); }
 .ib-nirvana { background-image: url(blocks-nirvana.png); }
